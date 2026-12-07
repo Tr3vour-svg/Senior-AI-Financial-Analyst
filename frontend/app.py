@@ -5,7 +5,6 @@ token. Run locally (backend on port 8000):
 
     streamlit run frontend/app.py
 """
-import json
 import os
 import time
 import uuid
@@ -13,6 +12,8 @@ import uuid
 import pandas as pd
 import requests
 import streamlit as st
+
+from client import check_health, clear_conversation, stream_analysis
 
 DEFAULT_API_URL = os.environ.get("BACKEND_URL", "http://localhost:8000")
 
@@ -52,43 +53,29 @@ def status_html(text: str, kind: str = "") -> str:
     return f'<div class="status-box {kind}">{text}</div>'
 
 
-def stream_analysis(api_url: str, query: str, thread_id: str):
-    """Yield event dicts from the backend's NDJSON stream."""
-    with requests.post(
-        f"{api_url}/analyze/stream",
-        json={"query": query, "thread_id": thread_id},
-        stream=True,
-        timeout=(10, 180),
-    ) as response:
-        response.raise_for_status()
-        for line in response.iter_lines(decode_unicode=True):
-            if line:
-                yield json.loads(line)
-
-
 # --- sidebar ---------------------------------------------------------------
 with st.sidebar:
     st.markdown("## 🎛️ Controls")
     st.info(f"Session: `{st.session_state.thread_id[:8]}`")
     col1, col2 = st.columns(2)
+    api_url = st.text_input("Backend URL", value=DEFAULT_API_URL).rstrip("/")
     if col1.button("🆕 New session", use_container_width=True):
+        clear_conversation(api_url, st.session_state.thread_id)
         st.session_state.update(thread_id=str(uuid.uuid4()), messages=[], latency_history=[])
         st.rerun()
     if col2.button("🗑️ Clear chat", use_container_width=True):
+        # Also forget the server-side memory, otherwise follow-ups would still use the old context.
+        clear_conversation(api_url, st.session_state.thread_id)
         st.session_state.messages = []
         st.rerun()
 
     st.markdown("---")
-    api_url = st.text_input("Backend URL", value=DEFAULT_API_URL).rstrip("/")
     if st.button("🔍 Test connection", use_container_width=True):
-        try:
-            health = requests.get(f"{api_url}/health", timeout=5).json()
-            if health.get("retriever_ready"):
-                st.success("Backend connected and ready.")
-            else:
-                st.warning(f"Backend reachable but not ready: {health.get('error')}")
-        except Exception as exc:
-            st.error(f"Cannot connect: {exc}")
+        health = check_health(api_url)
+        if health.get("retriever_ready"):
+            st.success("Backend connected and ready.")
+        else:
+            st.error(f"Backend not ready: {health.get('error') or 'unknown error'}")
 
     history = st.session_state.latency_history
     if history:

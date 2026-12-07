@@ -8,7 +8,7 @@ WORKDIR /app
 COPY requirements-frontend.txt .
 RUN pip install --no-cache-dir -r requirements-frontend.txt
 
-COPY frontend/app.py .
+COPY frontend/app.py frontend/client.py ./
 
 RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
 USER appuser
