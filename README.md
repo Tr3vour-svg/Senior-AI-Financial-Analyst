@@ -1,113 +1,138 @@
-# Senior-AI-Financial-Analyst
-An Agentic RAG Platform for Multimodal 10-K Analysis & Cross-Enterprise Intelligence
-💡 Overview
-The Junior AI Financial Analyst is an advanced, production-grade Hybrid RAG (Retrieval-Augmented Generation) pipeline designed to ingest, process, and analyze complex financial documents (like 10-K and 10-Q filings) with expert-level precision.
+# Senior AI Financial Analyst
 
-By combining hierarchical document layout parsing, hybrid dense/sparse vector search, agentic routing, and stateful memory, this system goes beyond basic keyword matching. It handles tricky multi-step financial reasoning—such as mapping supply chain vulnerabilities between suppliers (like ASML) and chipmakers (like TSMC and NVIDIA)—with strict data integrity and source tracking.
+An agentic RAG platform for multimodal 10-K analysis and cross-company intelligence. It answers questions about FY2025 filings from ten big-tech companies (Alphabet, Amazon, Apple, ASML, Broadcom, Meta, Microsoft, NVIDIA, Tesla, TSMC), with a source file and page cited for every figure.
 
-🧠 System Architecture & Key Features
-               +--------------------------------------------------+
-               |  Unstructured.io PDF Layout-Aware Partitioning   |
-               +-----------------------+--------------------------+
-                                       |
-                                       v
-               +--------------------------------------------------+
-               |   Parent/Child Hierarchical Semantic Chunking   |
-               +-----------------------+--------------------------+
-                                       |
-                                       v
-               +--------------------------------------------------+
-               |       Pinecone Hybrid Vector & Sparse Index      |
-               |     (Dense: OpenAI v3  |  Sparse: BM25/SPLADE)    |
-               +-----------------------+--------------------------+
-                                       |
-                                       v
-               +--------------------------------------------------+
-               |  LangGraph Agentic Flow with Reranking (Flash)   |
-               +-----------------------+--------------------------+
-                                       |
-                                       v
-               +--------------------------------------------------+
-               |     OpenRouter Orchestration (GPT-4o & Claude)   |
-               +--------------------------------------------------+
-1. Advanced Document Partitioning
-Layout-Aware Processing: Uses model-based layout detection (via unstructured) to cleanly separate running text, complex tables, and narrative blocks.
+> The project began as a Colab notebook (`Senior_AI_Financial_Analyst.ipynb`, kept for reference). It is now a normal Python package with a CLI, an API and a web UI.
 
-Hierarchical Chunking: Aggressively groups related financial sections while maintaining parent-child metadata relationships to preserve table formats and avoid fragmented data.
+## How it works
 
-2. Hybrid Retrieval Engine
-Dense + Sparse Vector Search: Combines semantic embeddings (OpenAI text-embedding-3-small) with keyword-matching sparse vectors (via Pinecone's BM25 hybrid search) to capture both high-level context and specific financial figures.
+```
+ PDF filings ──► layout-aware partitioning (unstructured, hi-res)
+             ──► title-based chunking, tables preserved
+             ──► AI enrichment (DeepSeek summary per chunk)
+             ──► Pinecone hybrid index  (dense: text-embedding-3-small + sparse: BM25)      [offline, scripts/ingest.py]
 
-FlashRerank Integration: Compresses the retrieved context block to feed only the highest-quality, most-relevant chunks into the LLM, maintaining low latency and avoiding context window dilution.
+ Question ──► rephrase using chat history (GPT-4o-mini)
+          ──► multi-query expansion ─► hybrid search per query ─► reciprocal-rank fusion
+          ──► FlashRank rerank
+          ──► GPT-4o answer with [Source, Page] citations (streamed)                          [online, the app]
+```
 
-3. Agentic Orchestration & Logic
-Stateful Memory with LangGraph: Holds conversation context and tracks complex historical threads.
+The running app only needs the **existing Pinecone index**; the PDFs are not required.
 
-Intelligent Reasoning Gateways: Utilizes specialized prompt templates and reasoning configurations to prevent hallucinations, strictly enforcing source attribution (Filename, Page Number) in every analyst response.
+## Project layout
 
-🛠️ Project Structure
-Plaintext
-Junior_AI_Financial_Analyst/
-├── backend/
-│   ├── Dockerfile             # Multi-stage image build for FastAPI
-│   ├── main.py                # FastAPI endpoints & streaming logic
-│   ├── rag_pipeline.py        # Core RAG, LangGraph, & Pinecone retrieval
-│   └── requirements.txt       # Backend Python dependencies
-├── frontend/
-│   ├── Dockerfile             # Lightweight Streamlit environment
-│   └── app.py                 # Streamlit UI with conversation state
-├── .env                       # Environment variables (API Keys)
-└── docker-compose.yml         # Container orchestration configuration
-🚀 Quick Start (Docker Deployment)
-Deploying the entire ecosystem is streamlined into a resource-optimized, multi-container Docker compose orchestration.
+```
+src/financial_analyst/
+├── config.py          settings from environment variables / .env
+├── models.py          LLM and embedding factories (OpenRouter, DeepSeek)
+├── bm25.py            load / save / rebuild the BM25 sparse encoder
+├── retrieval.py       hybrid search, multi-query expansion, rank fusion, reranking
+├── generation.py      prompts, context formatting, streaming
+├── memory.py          per-conversation memory
+├── pipeline.py        AnalystPipeline: ask() and stream()
+├── evaluation.py      RAGAS scoring (faithfulness, answer relevancy)
+├── indexing.py        create the hybrid index and upload vectors
+└── ingestion/         partition.py, chunking.py, enrichment.py   (offline only)
+backend/main.py        FastAPI service
+frontend/app.py        Streamlit dashboard
+scripts/               ingest.py, build_bm25.py, chat.py, evaluate.py
+tests/                 pytest suite (no network or API keys needed)
+```
 
-1. Prerequisites
-Make sure you have Docker and Docker Compose installed on your machine.
+## Quick start
 
-2. Clone and Setup Environment
-Clone your repository and create a .env file in the root directory:
+### 1. Install and configure
 
-Bash
-# Clone your repo
-git clone https://github.com/yourusername/Junior-AI-Financial-Analyst.git
-cd Junior-AI-Financial-Analyst
+```bash
+git clone https://github.com/Tr3vour-svg/Senior-AI-Financial-Analyst.git
+cd Senior-AI-Financial-Analyst
+python -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
+pip install -r requirements.txt && pip install -e .
 
-# Create your .env file
-touch .env
-Populate the .env file with your credentials:
+cp .env.example .env        # then add OPENROUTER_API_KEY and PINECONE_API_KEY
+```
 
-Code snippet
-OPENROUTER_API_KEY=your_openrouter_api_key_here
-PINECONE_API_KEY=your_pinecone_api_key_here
+### 2. Build the keyword encoder (once)
 
-# LangChain Tracing (Optional but highly recommended)
-LANGCHAIN_TRACING_V2=true
-LANGCHAIN_ENDPOINT=https://api.smith.langchain.com
-LANGCHAIN_API_KEY=your_langchain_api_key_here
-LANGCHAIN_PROJECT=big-tech-rag-2026
-3. Run the Multi-Stage Build
-To prevent out-of-memory or running out of disk space during concurrent builds, build and launch the services sequentially:
+Keyword (BM25) search needs an encoder fitted on the filings. The PDFs are not in this repository, so rebuild it from the text previews already stored in Pinecone:
 
-Bash
-# 1. Clean any old build cache
-docker system prune -f
+```bash
+python scripts/build_bm25.py        # writes artifacts/bm25_params.json
+```
 
-# 2. Build and start the backend
-docker compose up -d --build backend
+Without this file the app still works, using a generic pre-fitted encoder, but keyword matching on 10-K vocabulary will be weaker.
 
-# 3. Clean intermediate build steps to free disk space
-docker builder prune -f
+### 3. Run it
 
-# 4. Build and start the frontend
-docker compose up -d --build frontend
-4. Access the Services
-Streamlit UI (Interactive Dashboard): Open http://localhost:8501
+```bash
+python scripts/chat.py                          # command-line chat
 
-FastAPI backend (Interactive Docs): Open http://localhost:8000/docs
+uvicorn backend.main:app --reload               # API on http://localhost:8000  (docs at /docs)
+pip install -r requirements-frontend.txt
+streamlit run frontend/app.py                   # UI on http://localhost:8501
+```
 
-📈 Example Queries to Try
-Test the platform's ability to handle complex cross-document context synthesis:
+Or with Docker (needs `.env` and `artifacts/bm25_params.json`):
 
-🔍 "What are the specific risk factors Broadcom listed regarding dependence on a limited supply chain?"
+```bash
+docker compose up --build
+```
 
-🔍 "Map the cascading supply chain dependencies between ASML, TSMC, and NVIDIA based on their 10-K reports."
+## API
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/health` | Readiness and sample count |
+| POST | `/analyze` | Full answer as JSON: `{"query": "...", "thread_id": "..."}` |
+| POST | `/analyze/stream` | Newline-delimited JSON events: `status`, `token`, `complete`, `error` |
+| GET / DELETE | `/conversation/{thread_id}` | Read or clear a conversation |
+| GET | `/evaluation/samples` | Captured question/answer/context samples |
+| POST | `/evaluation/reset` | Clear captured samples |
+
+## Evaluating answer quality
+
+```bash
+pip install -r requirements-eval.txt
+python scripts/evaluate.py                       # built-in questions
+python scripts/evaluate.py --questions my_questions.txt --output results.csv
+```
+
+Scores faithfulness and answer relevancy with RAGAS (GPT-4o as judge) and lists the low-scoring questions.
+
+## Re-building the index from PDFs
+
+Only needed to add filings or recreate the index.
+
+```bash
+pip install -r requirements-ingest.txt          # also needs poppler-utils and tesseract-ocr
+# put the PDFs in data/pdfs/ and set DEEPSEEK_API_KEY
+python scripts/ingest.py --pdf-dir data/pdfs
+```
+
+Each stage is cached under `cache/` (per-PDF partitioning, then the LLM summaries), so an interrupted run resumes without repeating paid calls. This also saves the matching BM25 parameters.
+
+## Configuration
+
+All settings are environment variables; see [`.env.example`](.env.example). Useful ones: `HYBRID_ALPHA` (1.0 = dense only, 0.0 = keyword only; default 0.7), `REASONING_MODEL`, `FAST_MODEL`, `PINECONE_INDEX`, `PINECONE_NAMESPACE`, `CORS_ORIGINS`.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The suite uses fakes for models and Pinecone, so it runs offline.
+
+## Changes from the notebook
+
+- API keys come from environment variables instead of Colab `userdata`.
+- The BM25 encoder is saved to disk and loaded at start-up (the notebook re-fitted it on in-memory chunks, and the earlier `backend/` used a placeholder that made keyword search ineffective).
+- Retrieval is implemented directly against Pinecone (no dependence on `langchain_community`'s hybrid retriever), with reciprocal-rank fusion across expanded queries.
+- Answers use the cited, step-by-step prompt from the notebook and stream token by token.
+- Conversation memory is per `thread_id` (it was one global buffer) and bounded in size.
+- Caches use JSON/JSONL instead of pickle, written atomically, one partition file per PDF.
+- The index creation step no longer deletes an existing index with the wrong metric; it stops with an explanation.
+- The "[CONFIRMED FINANCIAL DATA]" banner was removed: it labelled model output as verified.
+- The unsupported `reasoning_effort` option on the GPT-4o RAGAS judge was removed.

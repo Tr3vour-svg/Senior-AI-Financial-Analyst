@@ -1,22 +1,24 @@
-
 services:
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: financial-analyst-backend
     ports:
       - "8000:8000"
     env_file:
       - .env
+    volumes:
+      # BM25 parameters (create with: python scripts/build_bm25.py)
+      - ./artifacts:/app/artifacts
     networks:
       - analyst-network
     restart: unless-stopped
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
     container_name: financial-analyst-frontend
     ports:
       - "8501:8501"

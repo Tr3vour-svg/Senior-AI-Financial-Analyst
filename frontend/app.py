@@ -1,79 +1,163 @@
-import streamlit as st
-import requests
+"""Streamlit dashboard for the Senior AI Financial Analyst.
+
+Talks to the FastAPI backend's streaming endpoint, so answers appear token by
+token. Run locally (backend on port 8000):
+
+    streamlit run frontend/app.py
+"""
+import os
+import time
 import uuid
+
+import pandas as pd
+import requests
+import streamlit as st
+
+from client import check_health, clear_conversation, stream_analysis
+
+DEFAULT_API_URL = os.environ.get("BACKEND_URL", "http://localhost:8000")
 
 st.set_page_config(
     page_title="Agentic 10-K Financial Analyst",
-    page_icon="📊",
+    page_icon="💼",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-# Custom CSS matching the polished presentation theme visible in code buffers
-st.markdown("""
+st.markdown(
+    """
 <style>
-    .status-box { background-color: #f0f2f6; border-radius: 5px; padding: 15px; margin-bottom: 10px; }
-    .source-tag { background-color: #e1f5fe; color: #0288d1; border-radius: 3px; padding: 2px 6px; font-size: 0.85em; }
+    .status-box { background-color: #f0f2f6; padding: 0.5rem 1rem; border-radius: 0.5rem;
+                  margin: 0.5rem 0; font-size: 0.9rem; color: #444; }
+    .status-ok  { background-color: #d4edda; color: #155724; }
+    .status-err { background-color: #f8d7da; color: #721c24; }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
-# Backend service address tracking via internal network endpoints
-API_URL = st.sidebar.text_input("FastAPI Backend URL", value="http://backend:8000")
+EXAMPLES = {
+    "📊 Risk factors": "What risk factors did Broadcom list regarding dependence on a limited number of customers?",
+    "💹 Financial metrics": "What was Microsoft's total property and equipment for data centers in FY2025?",
+    "🔗 Supply chain": "Map the cascading supply chain dependencies between ASML, TSMC, and NVIDIA.",
+}
 
-if "thread_id" not in st.session_state:
-    st.session_state.thread_id = str(uuid.uuid4())
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+# --- session state ---------------------------------------------------------
+st.session_state.setdefault("messages", [])
+st.session_state.setdefault("thread_id", str(uuid.uuid4()))
+st.session_state.setdefault("latency_history", [])
+st.session_state.setdefault("pending_query", None)
 
-st.title("📊 Senior AI Financial Analyst")
-st.caption("Agentic 10-K Analysis, Risk Factor Mapping, & Cross-Enterprise Visualizations")
 
-# Sidebar quick query samples
-st.sidebar.subheader("Quick Example Targets")
-examples = [
-    "What are the specific risk factors Broadcom listed regarding dependence on a limited supply chain?",
-    "Map the cascading supply chain dependencies between ASML, TSMC, and NVIDIA."
-]
-for ex in examples:
-    if st.sidebar.button(ex, key=ex[:30]):
-        st.session_state.current_query = ex
+def status_html(text: str, kind: str = "") -> str:
+    return f'<div class="status-box {kind}">{text}</div>'
 
-# Chat container execution loop
-for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
-        if "sources" in msg and msg["sources"]:
-            st.markdown(f"**Sources Evaluated:** " + " ".join([f"<span class='source-tag'>{s}</span>" for s in msg['sources']]), unsafe_allow_html=True)
 
-user_input = st.chat_input("Query financial filings...")
-if "current_query" in st.session_state and st.session_state.current_query:
-    user_input = st.session_state.current_query
-    del st.session_state.current_query
+# --- sidebar ---------------------------------------------------------------
+with st.sidebar:
+    st.markdown("## 🎛️ Controls")
+    st.info(f"Session: `{st.session_state.thread_id[:8]}`")
+    col1, col2 = st.columns(2)
+    api_url = st.text_input("Backend URL", value=DEFAULT_API_URL).rstrip("/")
+    if col1.button("🆕 New session", use_container_width=True):
+        clear_conversation(api_url, st.session_state.thread_id)
+        st.session_state.update(thread_id=str(uuid.uuid4()), messages=[], latency_history=[])
+        st.rerun()
+    if col2.button("🗑️ Clear chat", use_container_width=True):
+        # Also forget the server-side memory, otherwise follow-ups would still use the old context.
+        clear_conversation(api_url, st.session_state.thread_id)
+        st.session_state.messages = []
+        st.rerun()
 
-if user_input:
-    st.session_state.messages.append({"role": "user", "content": user_input})
+    st.markdown("---")
+    if st.button("🔍 Test connection", use_container_width=True):
+        health = check_health(api_url)
+        if health.get("retriever_ready"):
+            st.success("Backend connected and ready.")
+        else:
+            st.error(f"Backend not ready: {health.get('error') or 'unknown error'}")
+
+    history = st.session_state.latency_history
+    if history:
+        st.markdown("---")
+        st.markdown("### 📊 Performance")
+        st.metric("Avg response time", f"{sum(history) / len(history):.1f}s")
+        st.metric("Questions", len(history))
+        if len(history) > 1:
+            st.line_chart(pd.DataFrame({"Latency (s)": history}))
+
+# --- main ------------------------------------------------------------------
+st.title("💼 Senior AI Financial Analyst")
+st.caption("Expert 10-K analysis: risk factors, financial metrics, supply chains and cross-company comparisons.")
+
+with st.expander("🔍 Example questions"):
+    for column, (label, question) in zip(st.columns(len(EXAMPLES)), EXAMPLES.items()):
+        if column.button(label, use_container_width=True):
+            st.session_state.pending_query = question
+
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+        if message.get("sources"):
+            with st.expander(f"📚 Sources ({len(message['sources'])})"):
+                for source in message["sources"]:
+                    st.markdown(f"📄 `{source}`")
+
+typed = st.chat_input("Ask about 10-K filings, risk factors, financial comparisons...")
+prompt = typed or st.session_state.pop("pending_query", None)
+
+if prompt:
+    st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
-        st.markdown(user_input)
-        
+        st.markdown(prompt)
+
     with st.chat_message("assistant"):
-        with st.spinner("Searching 10-K Documents & Appending Agent Context..."):
-            try:
-                response = requests.post(
-                    f"{API_URL}/analyze/stream",
-                    json={"query": user_input, "thread_id": st.session_state.thread_id},
-                    timeout=120
-                )
-                if response.status_code == 200:
-                    data = response.json()
-                    answer = data["answer"]
-                    sources = data["sources"]
-                    
-                    st.markdown(answer)
-                    if sources:
-                        st.markdown(f"**Sources Evaluated:** " + " ".join([f"<span class='source-tag'>{s}</span>" for s in sources]), unsafe_allow_html=True)
-                    
-                    st.session_state.messages.append({"role": "assistant", "content": answer, "sources": sources})
-                else:
-                    st.error(f"Error returned from engine backend: {response.text}")
-            except Exception as e:
-                st.error(f"Failed to communicate with back-end pipeline architecture: {e}")
+        status = st.empty()
+        body = st.empty()
+        answer, sources, latency, error = "", [], None, None
+        started = time.time()
+        try:
+            for event in stream_analysis(api_url, prompt, st.session_state.thread_id):
+                kind = event.get("type")
+                if kind == "status":
+                    status.markdown(status_html(event["content"]), unsafe_allow_html=True)
+                elif kind == "token":
+                    answer += event["content"]
+                    body.markdown(answer + " ▌")
+                elif kind == "complete":
+                    meta = event.get("metadata", {})
+                    sources = meta.get("sources", [])
+                    latency = meta.get("latency_seconds", time.time() - started)
+                elif kind == "error":
+                    error = event.get("content", "Unknown error")
+        except requests.exceptions.ConnectionError:
+            error = f"Cannot reach the backend at {api_url}. Is it running?"
+        except requests.exceptions.Timeout:
+            error = "The request timed out. Try a more specific question."
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+
+        if error and not answer:
+            status.markdown(status_html(f"❌ {error}", "status-err"), unsafe_allow_html=True)
+            st.session_state.messages.append({"role": "assistant", "content": f"❌ {error}"})
+        else:
+            body.markdown(answer)
+            latency = latency if latency is not None else time.time() - started
+            status.markdown(
+                status_html(f"✅ Done in {latency:.1f}s · {len(sources)} sources", "status-ok"),
+                unsafe_allow_html=True,
+            )
+            if error:
+                st.warning(f"The answer may be incomplete: {error}")
+            if sources:
+                with st.expander(f"📚 Sources ({len(sources)})"):
+                    for source in sources:
+                        st.markdown(f"📄 `{source}`")
+            st.session_state.messages.append({"role": "assistant", "content": answer, "sources": sources})
+            st.session_state.latency_history.append(latency)
+
+st.markdown("---")
+st.markdown(
+    "<div style='text-align:center;color:gray;font-size:0.8rem'>Powered by Pinecone hybrid search · GPT-4o · FY2025 10-K filings</div>",
+    unsafe_allow_html=True,
+)
