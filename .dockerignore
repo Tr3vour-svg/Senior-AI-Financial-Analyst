@@ -1,9 +1,10 @@
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
-*.log
 .env
 .git/
 .venv/
 venv/
+cache/
+data/
+tests/
+*.ipynb
