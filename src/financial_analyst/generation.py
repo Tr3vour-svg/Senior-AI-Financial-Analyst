@@ -87,8 +87,13 @@ def unique_sources(docs: Sequence[Any]) -> List[str]:
     return out
 
 
-def build_messages(query: str, docs: Sequence[Any], max_chars: int = 12000) -> List[tuple]:
-    """Chat messages ``[(role, content), ...]`` for the answer model."""
+def build_messages(query: str, docs: Sequence[Any], max_chars: int = 12000) -> List[dict]:
+    """OpenAI-style chat messages for the answer model.
+
+    Plain role/content dicts are used on purpose: retrieved filing text is
+    untrusted and may contain ``{braces}``, which must never be interpreted as
+    template placeholders (as it would be with a ChatPromptTemplate).
+    """
     instruction = COMPARISON_INSTRUCTION if is_comparison(query) else STANDARD_INSTRUCTION
     user = (
         f"QUESTION: {query}\n\n"
@@ -96,7 +101,7 @@ def build_messages(query: str, docs: Sequence[Any], max_chars: int = 12000) -> L
         f"INSTRUCTIONS:\n{instruction}\n\n"
         "FINAL ANALYTICAL ANSWER:"
     )
-    return [("system", SYSTEM_PROMPT), ("human", user)]
+    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
 def rephrase_question(llm: Any, question: str, history: str | None) -> str:

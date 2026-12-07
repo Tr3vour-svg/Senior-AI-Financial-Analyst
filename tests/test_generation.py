@@ -30,24 +30,24 @@ def test_unique_sources_order_and_dedupe():
 
 def test_build_messages_standard_vs_comparison(docs):
     standard = g.build_messages("What was Nvidia revenue?", docs)
-    assert standard[0][0] == "system" and "CITE" in standard[0][1]
-    assert g.STANDARD_INSTRUCTION in standard[1][1]
+    assert standard[0]["role"] == "system" and "CITE" in standard[0]["content"]
+    assert standard[1]["role"] == "user" and g.STANDARD_INSTRUCTION in standard[1]["content"]
     comparison = g.build_messages("Compare Nvidia and TSMC", docs)
-    assert g.COMPARISON_INSTRUCTION in comparison[1][1]
-    assert "QUESTION: Compare Nvidia and TSMC" in comparison[1][1]
+    assert g.COMPARISON_INSTRUCTION in comparison[1]["content"]
+    assert "QUESTION: Compare Nvidia and TSMC" in comparison[1]["content"]
 
 
 def test_prompt_has_no_unescaped_braces_problem(docs):
     # Context containing braces must not break (we use plain strings, not templates).
     docs[0].page_content = "value {x} and {{y}}"
     messages = g.build_messages("q", docs)
-    assert "{x}" in messages[1][1]
+    assert "{x}" in messages[1]["content"]
 
 
 def test_generate_answer_uses_llm_and_handles_empty(docs):
     llm = FakeLLM(reply="The answer.")
     assert g.generate_answer(llm, "q", docs) == "The answer."
-    assert llm.calls and llm.calls[0][0][0] == "system"
+    assert llm.calls and llm.calls[0][0]["role"] == "system"
     assert g.generate_answer(llm, "q", []) == g.NO_DOCS_MESSAGE
 
 
