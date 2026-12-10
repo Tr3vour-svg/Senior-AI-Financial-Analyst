@@ -2,7 +2,7 @@
 
 An agentic RAG platform for multimodal 10-K analysis and cross-company intelligence. It answers questions about FY2025 filings from ten big-tech companies (Alphabet, Amazon, Apple, ASML, Broadcom, Meta, Microsoft, NVIDIA, Tesla, TSMC), with a source file and page cited for every figure.
 
-> The project began as a Colab notebook (`Senior_AI_Financial_Analyst.ipynb`, kept for reference). It is now a normal Python package with a CLI, an API and a web UI.
+> The project began as a Colab notebook. It is now a normal Python package with a CLI, an API and a web UI. The original notebook was removed from the repository and remains available in the git history (commit `33c285a` and earlier).
 
 ## How it works
 
