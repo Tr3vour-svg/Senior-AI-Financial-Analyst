@@ -11,7 +11,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Skip the heavy offline-only extras (ingestion, evaluation, tests, UI) in the API image.
+RUN grep -viE '^(streamlit|pandas|ragas|datasets|unstructured|pypdf|pytest|httpx)' requirements.txt > /tmp/req.txt \
+    && pip install --no-cache-dir -r /tmp/req.txt
 
 COPY src ./src
 COPY backend ./backend

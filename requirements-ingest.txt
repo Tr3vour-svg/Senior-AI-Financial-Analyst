@@ -1,4 +1,0 @@
-# Extra dependencies for scripts/ingest.py (PDF parsing and chunking).
--r requirements.txt
-unstructured[all-docs]>=0.15
-pypdf>=4.2

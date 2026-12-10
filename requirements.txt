@@ -1,14 +1,30 @@
-# Runtime dependencies for the API, CLI and Streamlit UI.
-# Ingestion (PDF parsing) and development tools live in separate files.
+# All Python dependencies for the project, in one file:  pip install -r requirements.txt
+
+# --- API, CLI and RAG pipeline ---
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30
 pydantic>=2.7,<3
 python-dotenv>=1.0
 requests>=2.32
-
 langchain-core>=0.3
 langchain-openai>=0.2
 pinecone>=5.0
 pinecone-text>=0.9
 flashrank>=0.2
 nltk>=3.8
+
+# --- Streamlit UI ---
+streamlit>=1.35
+pandas>=2.2
+
+# --- Evaluation (scripts/evaluate.py) ---
+ragas>=0.2
+datasets>=3.0
+
+# --- Ingestion (scripts/ingest.py); also needs poppler-utils and tesseract-ocr ---
+unstructured[all-docs]>=0.15
+pypdf>=4.2
+
+# --- Tests ---
+pytest>=8
+httpx>=0.27

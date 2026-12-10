@@ -5,8 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements-frontend.txt .
-RUN pip install --no-cache-dir -r requirements-frontend.txt
+RUN pip install --no-cache-dir "streamlit>=1.35" "requests>=2.32" "pandas>=2.2"
 
 COPY frontend/app.py frontend/client.py ./
 

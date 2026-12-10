@@ -48,7 +48,7 @@ tests/                 pytest suite (no network or API keys needed)
 git clone https://github.com/Tr3vour-svg/Senior-AI-Financial-Analyst.git
 cd Senior-AI-Financial-Analyst
 python -m venv venv && source venv/bin/activate      # Windows: venv\Scripts\activate
-pip install -r requirements.txt && pip install -e .
+pip install -r requirements.txt && pip install -e .     # one file covers everything
 
 cp .env.example .env        # then add OPENROUTER_API_KEY and PINECONE_API_KEY
 ```
@@ -69,7 +69,6 @@ Without this file the app still works, using a generic pre-fitted encoder, but k
 python scripts/chat.py                          # command-line chat
 
 uvicorn backend.main:app --reload               # API on http://localhost:8000  (docs at /docs)
-pip install -r requirements-frontend.txt
 streamlit run frontend/app.py                   # UI on http://localhost:8501
 ```
 
@@ -93,7 +92,6 @@ docker compose up --build
 ## Evaluating answer quality
 
 ```bash
-pip install -r requirements-eval.txt
 python scripts/evaluate.py                       # built-in questions
 python scripts/evaluate.py --questions my_questions.txt --output results.csv
 ```
@@ -105,8 +103,7 @@ Scores faithfulness and answer relevancy with RAGAS (GPT-4o as judge) and lists 
 Only needed to add filings or recreate the index.
 
 ```bash
-pip install -r requirements-ingest.txt          # also needs poppler-utils and tesseract-ocr
-# put the PDFs in data/pdfs/ and set DEEPSEEK_API_KEY
+# also needs poppler-utils and tesseract-ocr; put the PDFs in data/pdfs/ and set DEEPSEEK_API_KEY
 python scripts/ingest.py --pdf-dir data/pdfs
 ```
 
@@ -119,7 +116,6 @@ All settings are environment variables; see [`.env.example`](.env.example). Usef
 ## Tests
 
 ```bash
-pip install -r requirements-dev.txt
 pytest
 ```
 
